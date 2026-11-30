@@ -44,7 +44,7 @@ jobs:
           pushd $TMP_DIR
           if [[ ! -f "$name" ]]; then
               echo "download: $name"
-              curl -fSL \
+              curl -fsSL \
                   --connect-timeout 30 \
                   --max-time 1800 \
                   --retry 5 \
