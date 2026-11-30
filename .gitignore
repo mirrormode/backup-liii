@@ -3,3 +3,9 @@
 
 # Linux
 *~
+
+*.pdf
+*.sh
+.tar.gz
+
+temp/

@@ -1,0 +1,104 @@
+name: Sync Liii
+
+on:
+  # push:
+  #   branches:
+  #     - main
+  workflow_dispatch:
+  schedule:
+    - cron: "0 15 15 * *"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: ${{ github.workflow }}-${{ vars.VERSION }}
+  cancel-in-progress: true
+
+jobs:
+  process:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    env:
+      # USER: ${{ github.repository_owner }}
+      VERSION: ${{ vars.VERSION }}
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Download Data
+        shell: bash
+        run: |
+          #!/usr/bin/env bash
+          set -euo pipefail
+          TMP_DIR="temp"
+          # TMP_DIR=$(mktemp -d)
+
+          target="output"
+          name="liii.tar.gz"
+          url="https://www.ibiblio.org/kuphaldt/socratic/sinst/book/liii.tar.gz"
+
+          mkdir -p "${TMP_DIR}"
+          pushd $TMP_DIR
+          if [[ ! -f "$name" ]]; then
+              echo "download: $name"
+              curl -fSL \
+                  --connect-timeout 30 \
+                  --max-time 1800 \
+                  --retry 5 \
+                  --retry-delay 5 \
+                  --retry-max-time 7200 \
+                  --retry-connrefused \
+                  -C - \
+                  -o "$name" \
+                  "$url"
+          fi
+
+          if [[ ! -f "$name" ]]; then
+              echo "$name does not exist"
+              exit 1
+          fi
+
+          if [[ -d "$target" ]]; then
+              echo "clean $target"
+              rm -rf "$target"
+          fi
+          mkdir -p "$target"
+          echo "unarchive $name"
+          tar -xzf "$name" -C "$target"
+
+          echo "sync files"
+          rsync -a --delete \
+              --filter='P /.git/***' \
+              --filter='P /.github/***' \
+              --filter='P /.gitignore' \
+              --filter='P /.gitattributes' \
+              --filter='P /.gitmodules' \
+              --filter='P /temp/***' \
+              "${target}/" ../
+
+          popd
+
+      - name: extract version
+        run: |
+          version=$(find . -maxdepth 1 -type f -name '*.pdf' -print | sort | head -n 1)
+          version=${version#./}
+          version=${version%.pdf}
+          echo "version=${version}"
+          if [[ -z "$version" ]]; then
+            echo "No PDF found"
+            # exit 1
+          fi
+
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+          echo "Version: $version"
+
+      - name: Git auto commit
+        uses: stefanzweifel/git-auto-commit-action@v7
+        with:
+          commit_user_name: "github-actions[bot]"
+          commit_user_email: "41898282+github-actions[bot]@users.noreply.github.com"
+          commit_author: "github-actions[bot] <41898282+github-actions[bot]@users.noreply.github.com>"
+          commit_message: "Update $VERSION"
